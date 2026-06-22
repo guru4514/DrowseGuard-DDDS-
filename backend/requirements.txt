@@ -1,0 +1,13 @@
+flask
+flask-cors
+
+opencv-python
+imutils
+dlib  # If this fails on Windows, try: pip install dlib-bin
+
+numpy
+scipy
+
+tensorflow
+Pillow
+matplotlib

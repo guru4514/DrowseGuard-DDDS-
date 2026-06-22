@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>DrowseGuard — Driver Drowsiness Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --surface: #111318;
+    --surface2: #181b22;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8eaf0;
+    --muted: #7a7f8e;
+    --green: #00e676;
+    --amber: #ffb300;
+    --red: #ff3d3d;
+    --accent: #4fc3f7;
+    --mono: 'DM Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--display);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ───────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 20px; font-weight: 800; letter-spacing: -0.5px;
+  }
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .status-pill {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; font-family: var(--mono);
+    padding: 6px 14px;
+    border-radius: 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    transition: all 0.4s;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── Main layout ──────────────────────────────────── */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    grid-template-rows: 1fr auto;
+    gap: 20px;
+    padding: 20px 32px;
+    max-width: 1440px;
+    margin: 0 auto;
+    width: 100%;
+  }
+
+  /* ── Video panel ──────────────────────────────────── */
+  .video-panel {
+    grid-row: 1 / 3;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .video-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-family: var(--mono);
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .rec-badge {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--red);
+  }
+  .rec-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--red);
+    animation: pulse 1s infinite;
+  }
+  .video-feed {
+    flex: 1;
+    position: relative;
+    background: #000;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 420px;
+  }
+  #video-img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .video-placeholder {
+    position: absolute;
+    display: flex; flex-direction: column;
+    align-items: center; gap: 12px;
+    color: var(--muted);
+    font-size: 14px;
+    font-family: var(--mono);
+  }
+  .cam-icon {
+    font-size: 40px; opacity: 0.3;
+  }
+  .video-footer {
+    padding: 12px 20px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+  }
+  #fps-counter { color: var(--accent); }
+
+  /* ── Alert banner ──────────────────────────────────── */
+  .alert-banner {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .alert-banner::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+    background: var(--green);
+    transition: background 0.3s;
+  }
+  .alert-banner.warning::before { background: var(--amber); }
+  .alert-banner.danger::before { background: var(--red); }
+  .alert-banner.danger {
+    border-color: rgba(255,61,61,0.3);
+    animation: shake 0.4s ease-in-out;
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+  .alert-icon {
+    font-size: 28px; flex-shrink: 0;
+    width: 50px; height: 50px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface2);
+    border-radius: 12px;
+  }
+  .alert-text h2 {
+    font-size: 15px; font-weight: 700; margin-bottom: 4px;
+  }
+  .alert-text p {
+    font-size: 13px; color: var(--muted); font-family: var(--mono);
+  }
+  #alert-level { color: var(--green); }
+  .alert-banner.warning #alert-level { color: var(--amber); }
+  .alert-banner.danger #alert-level { color: var(--red); }
+
+  /* ── Metrics ──────────────────────────────────────── */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .metric-card.alert { border-color: rgba(255,179,0,0.4); }
+  .metric-card.danger-state { border-color: rgba(255,61,61,0.4); }
+  .metric-label {
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .metric-value {
+    font-size: 32px;
+    font-weight: 800;
+    font-family: var(--mono);
+    color: var(--text);
+    transition: color 0.3s;
+    letter-spacing: -1px;
+  }
+  .metric-value.alert-color { color: var(--amber); }
+  .metric-value.danger-color { color: var(--red); }
+  .metric-bar-track {
+    height: 3px;
+    background: var(--border2);
+    border-radius: 2px;
+    margin-top: 10px;
+    overflow: hidden;
+  }
+  .metric-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--green);
+    transition: width 0.4s, background 0.3s;
+  }
+  .metric-threshold {
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .metric-state {
+    position: absolute;
+    top: 16px; right: 16px;
+    font-size: 10px;
+    font-family: var(--mono);
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(0,230,118,0.1);
+    color: var(--green);
+    letter-spacing: 0.05em;
+  }
+  .metric-state.warn { background: rgba(255,179,0,0.1); color: var(--amber); }
+  .metric-state.bad  { background: rgba(255,61,61,0.1);  color: var(--red); }
+
+  /* ── CNN card ─────────────────────────────────────── */
+  .cnn-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    grid-column: 1 / -1;
+  }
+  .cnn-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .cnn-label {
+    font-size: 11px; font-family: var(--mono);
+    color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .cnn-badge {
+    font-size: 10px; font-family: var(--mono);
+    padding: 3px 8px; border-radius: 6px;
+    background: rgba(79,195,247,0.1); color: var(--accent);
+  }
+  .cnn-eyes {
+    display: flex; gap: 12px;
+  }
+  .eye-indicator {
+    flex: 1; padding: 12px 14px;
+    background: var(--surface2);
+    border-radius: 10px;
+    text-align: center;
+    border: 1px solid var(--border);
+    transition: border-color 0.3s, background 0.3s;
+  }
+  .eye-indicator.drowsy {
+    border-color: rgba(255,61,61,0.4);
+    background: rgba(255,61,61,0.05);
+  }
+  .eye-indicator-label {
+    font-size: 10px; font-family: var(--mono);
+    color: var(--muted); margin-bottom: 6px; text-transform: uppercase;
+  }
+  .eye-indicator-status {
+    font-size: 14px; font-weight: 700;
+    color: var(--green); transition: color 0.3s;
+  }
+  .eye-indicator.drowsy .eye-indicator-status { color: var(--red); }
+
+  /* ── Timeline / log ───────────────────────────────── */
+  .log-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 20px;
+    grid-column: 1 / -1;
+  }
+  .log-title {
+    font-size: 11px; font-family: var(--mono);
+    color: var(--muted); letter-spacing: 0.08em;
+    text-transform: uppercase; margin-bottom: 12px;
+  }
+  #event-log {
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: 130px; overflow-y: auto;
+  }
+  .log-entry {
+    display: flex; align-items: flex-start; gap: 10px;
+    font-size: 12px; font-family: var(--mono);
+  }
+  .log-time { color: var(--muted); flex-shrink: 0; }
+  .log-msg.ok     { color: var(--green); }
+  .log-msg.warn   { color: var(--amber); }
+  .log-msg.danger { color: var(--red); }
+
+  /* ── Controls ─────────────────────────────────────── */
+  .controls {
+    display: flex; gap: 10px;
+    grid-column: 1 / -1;
+  }
+  .btn {
+    flex: 1; padding: 10px 16px;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-family: var(--display);
+    font-size: 13px; font-weight: 700;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+    letter-spacing: -0.2px;
+  }
+  .btn:hover { background: var(--border2); }
+  .btn.primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  .btn.primary:hover { opacity: 0.85; }
+  .btn.danger-btn { border-color: rgba(255,61,61,0.4); color: var(--red); }
+
+  /* ── Right sidebar ────────────────────────────────── */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* ── Audio alert ──────────────────────────────────── */
+  @keyframes blink {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+  .blinking { animation: blink 0.5s infinite; }
+
+  /* ── Responsive ───────────────────────────────────── */
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .video-panel { grid-row: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">👁</div>
+    DrowseGuard
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="status-pill">
+      <div class="status-dot" id="conn-dot"></div>
+      <span id="conn-label">Connecting…</span>
+    </div>
+    <div class="status-pill" id="face-pill" style="display:none;">
+      <span id="face-label">No Face</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ── Left: video ─────────────────────────────── -->
+  <div class="video-panel">
+    <div class="video-header">
+      <span>Live Feed — Webcam 0</span>
+      <div class="rec-badge">
+        <div class="rec-dot"></div> REC
+      </div>
+    </div>
+    <div class="video-feed">
+      <img id="video-img"
+           alt="video feed"
+           style="display:none;"
+           onload="this.style.display='block'; document.getElementById('vid-placeholder').style.display='none';"
+           onerror="showNoCamera()"/>
+      <div class="video-placeholder" id="vid-placeholder">
+        <div class="cam-icon">📷</div>
+        <div>Waiting for camera feed…</div>
+        <div style="font-size:12px;opacity:0.5;">Start the Flask backend on port 5000</div>
+      </div>
+    </div>
+    <div class="video-footer">
+      <span>Resolution: 640×480</span>
+      <span>FPS: <span id="fps-counter">—</span></span>
+      <span id="no-face-warn" style="color:var(--amber);display:none;">⚠ No face</span>
+    </div>
+  </div>
+
+  <!-- ── Right sidebar ───────────────────────────── -->
+  <div class="sidebar">
+
+    <!-- Alert banner -->
+    <div class="alert-banner" id="alert-banner">
+      <div class="alert-icon" id="alert-icon">✅</div>
+      <div class="alert-text">
+        <h2 id="alert-title">Driver Alert</h2>
+        <p id="alert-msg">All systems nominal — drive safely</p>
+        <p style="margin-top:4px;font-size:12px;font-family:var(--mono);">
+          Level: <span id="alert-level">NONE</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- EAR + MAR metrics -->
+    <div class="metrics-grid">
+      <!-- EAR -->
+      <div class="metric-card" id="ear-card">
+        <div class="metric-state" id="ear-state">OK</div>
+        <div class="metric-label">EAR</div>
+        <div class="metric-value" id="ear-val">0.00</div>
+        <div class="metric-bar-track">
+          <div class="metric-bar-fill" id="ear-bar" style="width:0%"></div>
+        </div>
+        <div class="metric-threshold">Threshold: &lt; 0.25</div>
+      </div>
+      <!-- MAR -->
+      <div class="metric-card" id="mar-card">
+        <div class="metric-state" id="mar-state">OK</div>
+        <div class="metric-label">MAR</div>
+        <div class="metric-value" id="mar-val">0.00</div>
+        <div class="metric-bar-track">
+          <div class="metric-bar-fill" id="mar-bar" style="width:0%"></div>
+        </div>
+        <div class="metric-threshold">Threshold: &gt; 0.60</div>
+      </div>
+    </div>
+
+    <!-- CNN -->
+    <div class="cnn-card">
+      <div class="cnn-header">
+        <div class="cnn-label">CNN Eye Classification</div>
+        <div class="cnn-badge">Deep Feature</div>
+      </div>
+      <div class="cnn-eyes">
+        <div class="eye-indicator" id="left-eye-ind">
+          <div class="eye-indicator-label">Left Eye</div>
+          <div class="eye-indicator-status" id="left-eye-status">OPEN</div>
+        </div>
+        <div class="eye-indicator" id="right-eye-ind">
+          <div class="eye-indicator-label">Right Eye</div>
+          <div class="eye-indicator-status" id="right-eye-status">OPEN</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Event log -->
+    <div class="log-panel">
+      <div class="log-title">Event Log</div>
+      <div id="event-log">
+        <div class="log-entry">
+          <span class="log-time">--:--:--</span>
+          <span class="log-msg ok">System initializing…</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn primary" onclick="resetAlerts()">Reset Alerts</button>
+      <button class="btn" onclick="toggleMute()" id="mute-btn">Mute Audio</button>
+    </div>
+
+  </div><!-- /sidebar -->
+</main>
+
+<!-- Hidden audio elements -->
+<audio id="audio-warning" preload="auto">
+  <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAA..." type="audio/wav"/>
+</audio>
+<audio id="audio-danger" preload="auto" loop></audio>
+
+<script>
+// ── Config ──────────────────────────────────────────────
+const hostFromLocation = window.location.hostname || "localhost";
+const protocol = window.location.protocol === "https:" ? "https" : "http";
+const API_BASE = `${protocol}://${hostFromLocation}:5000`;
+const POLL_MS         = 500;   // status poll interval
+const EAR_THRESHOLD   = 0.25;
+const MAR_THRESHOLD   = 0.60;
+const LONG_CLOSURE_BEEP_COOLDOWN_MS = 1500;
+
+// ── State ───────────────────────────────────────────────
+let muted         = false;
+let lastLevel     = "none";
+let connected     = false;
+let fpsFrames     = 0;
+let lastFpsTime   = Date.now();
+let audioCtx      = null;
+let dangerOscNode = null;
+let eventLog      = [];
+let lastLongClosureBeepAt = 0;
+
+// ── Helpers ─────────────────────────────────────────────
+function ts() {
+  return new Date().toLocaleTimeString("en-IN", { hour12: false });
+}
+
+function addLog(msg, cls = "ok") {
+  const entry = { time: ts(), msg, cls };
+  eventLog.unshift(entry);
+  if (eventLog.length > 40) eventLog.pop();
+  renderLog();
+}
+
+function renderLog() {
+  const el = document.getElementById("event-log");
+  el.innerHTML = eventLog.map(e =>
+    `<div class="log-entry">
+       <span class="log-time">${e.time}</span>
+       <span class="log-msg ${e.cls}">${e.msg}</span>
+     </div>`
+  ).join("");
+}
+
+// ── Audio (Web Audio API) ────────────────────────────────
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function playBeep(freq, duration, gain = 0.3) {
+  if (muted) return;
+  ensureAudio();
+  const osc  = audioCtx.createOscillator();
+  const vol  = audioCtx.createGain();
+  osc.type      = "sine";
+  osc.frequency.value = freq;
+  vol.gain.value = gain;
+  osc.connect(vol);
+  vol.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+function playWarningBeep() {
+  if (muted) return;
+  ensureAudio();
+  [880, 660].forEach((f, i) => {
+    setTimeout(() => playBeep(f, 0.25, 0.25), i * 300);
+  });
+}
+
+function playDoubleWarningBeep() {
+  if (muted) return;
+  ensureAudio();
+  [980, 760].forEach((f, i) => {
+    setTimeout(() => playBeep(f, 0.22, 0.28), i * 260);
+  });
+}
+
+function startDangerAlarm() {
+  if (muted || dangerOscNode) return;
+  ensureAudio();
+  dangerOscNode = audioCtx.createOscillator();
+  const vol  = audioCtx.createGain();
+  dangerOscNode.type = "sawtooth";
+  dangerOscNode.frequency.value = 440;
+  vol.gain.value = 0.35;
+  dangerOscNode.connect(vol);
+  vol.connect(audioCtx.destination);
+  dangerOscNode.start();
+  // sweep
+  dangerOscNode.frequency.setValueCurveAtTime(
+    new Float32Array([440, 880, 440, 880, 440]),
+    audioCtx.currentTime, 1.5
+  );
+}
+
+function stopDangerAlarm() {
+  if (dangerOscNode) {
+    try { dangerOscNode.stop(); } catch(e) {}
+    dangerOscNode = null;
+  }
+}
+
+// ── UI updater ───────────────────────────────────────────
+function updateUI(s) {
+  const ear = parseFloat(s.ear) || 0;
+  const mar = parseFloat(s.mar) || 0;
+  const level = s.alert_level || "none";
+  const cnn   = s.cnn_drowsy || false;
+  const earAlert = s.ear_alert || false;
+  const marAlert = s.mar_alert || false;
+  const longEyeClosure = s.long_eye_closure || false;
+
+  // EAR card
+  document.getElementById("ear-val").textContent = ear.toFixed(3);
+  const earPct = Math.min(100, (ear / 0.4) * 100);
+  const earBar = document.getElementById("ear-bar");
+  earBar.style.width = earPct + "%";
+  const earLow = ear < EAR_THRESHOLD;
+  earBar.style.background = earLow ? (earAlert ? "var(--red)" : "var(--amber)") : "var(--green)";
+  const earCard  = document.getElementById("ear-card");
+  const earState = document.getElementById("ear-state");
+  const earValEl = document.getElementById("ear-val");
+  if (earAlert) {
+    earCard.className  = "metric-card danger-state";
+    earState.className = "metric-state bad"; earState.textContent = "CLOSED";
+    earValEl.className = "metric-value danger-color";
+  } else if (earLow) {
+    earCard.className  = "metric-card alert";
+    earState.className = "metric-state warn"; earState.textContent = "LOW";
+    earValEl.className = "metric-value alert-color";
+  } else {
+    earCard.className  = "metric-card";
+    earState.className = "metric-state"; earState.textContent = "OK";
+    earValEl.className = "metric-value";
+  }
+
+  // MAR card
+  document.getElementById("mar-val").textContent = mar.toFixed(3);
+  const marPct = Math.min(100, (mar / 1.0) * 100);
+  const marBar = document.getElementById("mar-bar");
+  marBar.style.width = marPct + "%";
+  const marHigh = mar > MAR_THRESHOLD;
+  marBar.style.background = marHigh ? (marAlert ? "var(--red)" : "var(--amber)") : "var(--green)";
+  const marCard  = document.getElementById("mar-card");
+  const marState = document.getElementById("mar-state");
+  const marValEl = document.getElementById("mar-val");
+  if (marAlert) {
+    marCard.className  = "metric-card danger-state";
+    marState.className = "metric-state bad"; marState.textContent = "YAWN";
+    marValEl.className = "metric-value danger-color";
+  } else if (marHigh) {
+    marCard.className  = "metric-card alert";
+    marState.className = "metric-state warn"; marState.textContent = "HIGH";
+    marValEl.className = "metric-value alert-color";
+  } else {
+    marCard.className  = "metric-card";
+    marState.className = "metric-state"; marState.textContent = "OK";
+    marValEl.className = "metric-value";
+  }
+
+  // CNN
+  const leftEl  = document.getElementById("left-eye-ind");
+  const rightEl = document.getElementById("right-eye-ind");
+  if (cnn) {
+    leftEl.className  = "eye-indicator drowsy";
+    rightEl.className = "eye-indicator drowsy";
+    document.getElementById("left-eye-status").textContent  = "CLOSED";
+    document.getElementById("right-eye-status").textContent = "CLOSED";
+  } else {
+    leftEl.className  = "eye-indicator";
+    rightEl.className = "eye-indicator";
+    document.getElementById("left-eye-status").textContent  = "OPEN";
+    document.getElementById("right-eye-status").textContent = "OPEN";
+  }
+
+  // Alert banner
+  const banner  = document.getElementById("alert-banner");
+  const icon    = document.getElementById("alert-icon");
+  const title   = document.getElementById("alert-title");
+  const msg     = document.getElementById("alert-msg");
+  const lvlEl   = document.getElementById("alert-level");
+
+  if (level === "danger") {
+    banner.className = "alert-banner danger";
+    icon.textContent = "🚨";
+    title.textContent = "DANGER — Pull Over!";
+    msg.textContent = "Both EAR & MAR thresholds breached — severe drowsiness!";
+    lvlEl.textContent = "DANGER";
+    lvlEl.style.color = "var(--red)";
+  } else if (level === "warning") {
+    banner.className = "alert-banner warning";
+    icon.textContent = "⚠️";
+    title.textContent = earAlert ? "Eyes Closing!" : "Yawning Detected!";
+    msg.textContent = "Drink water, rest your eyes — do not continue driving";
+    lvlEl.textContent = "WARNING";
+    lvlEl.style.color = "var(--amber)";
+  } else {
+    banner.className = "alert-banner";
+    icon.textContent = "✅";
+    title.textContent = "Driver Alert";
+    msg.textContent = "All systems nominal — drive safely";
+    lvlEl.textContent = "NONE";
+    lvlEl.style.color = "var(--green)";
+  }
+
+  // Face detection
+  const faceWarn = document.getElementById("no-face-warn");
+  faceWarn.style.display = s.face_detected ? "none" : "inline";
+
+  // Sound
+  if (level !== lastLevel) {
+    if (level === "danger") {
+      startDangerAlarm();
+      addLog("DANGER: Both EAR+MAR alert — pull over!", "danger");
+    } else if (level === "warning") {
+      stopDangerAlarm();
+      playWarningBeep();
+      addLog(earAlert
+        ? "WARNING: Eyes closing — drink water & rest"
+        : "WARNING: Yawning detected — drink water & rest", "warn");
+    } else {
+      stopDangerAlarm();
+      if (lastLevel !== "none") addLog("Alert cleared — driver alert", "ok");
+    }
+    lastLevel = level;
+  }
+
+  // Escalation rule: prolonged eye closure gets a recurring double-beep.
+  if (level === "warning" && earAlert && longEyeClosure) {
+    const now = Date.now();
+    if (now - lastLongClosureBeepAt >= LONG_CLOSURE_BEEP_COOLDOWN_MS) {
+      playDoubleWarningBeep();
+      addLog("ESCALATION: Prolonged eye closure — double beep", "danger");
+      lastLongClosureBeepAt = now;
+    }
+  }
+}
+
+// ── Poll status ─────────────────────────────────────────
+async function pollStatus() {
+  try {
+    const res = await fetch(`${API_BASE}/status`, { cache: "no-store" });
+    if (!res.ok) throw new Error("bad response");
+    const data = await res.json();
+
+    if (!connected) {
+      connected = true;
+      document.getElementById("conn-label").textContent = "Connected";
+      document.getElementById("conn-dot").style.background = "var(--green)";
+      document.getElementById("face-pill").style.display = "flex";
+      addLog("Backend connected — camera active", "ok");
+    }
+    document.getElementById("face-label").textContent =
+      data.face_detected ? "Face Detected" : "No Face";
+
+    updateUI(data);
+
+    // FPS
+    fpsFrames++;
+    const now = Date.now();
+    if (now - lastFpsTime >= 1000) {
+      document.getElementById("fps-counter").textContent =
+        (fpsFrames * (1000 / (now - lastFpsTime))).toFixed(0);
+      fpsFrames = 0;
+      lastFpsTime = now;
+    }
+  } catch (e) {
+    if (connected) {
+      connected = false;
+      document.getElementById("conn-label").textContent = "Disconnected";
+      document.getElementById("conn-dot").style.background = "var(--red)";
+      addLog("Backend disconnected — retrying…", "danger");
+    }
+  }
+}
+
+// ── Controls ─────────────────────────────────────────────
+async function resetAlerts() {
+  try {
+    await fetch(`${API_BASE}/reset`, { method: "POST" });
+    stopDangerAlarm();
+    lastLevel = "none";
+    lastLongClosureBeepAt = 0;
+    addLog("Alerts manually reset", "ok");
+  } catch (e) {
+    addLog("Could not reach backend to reset", "warn");
+  }
+}
+
+let muted_label_toggle = false;
+function toggleMute() {
+  muted = !muted;
+  const btn = document.getElementById("mute-btn");
+  if (muted) {
+    stopDangerAlarm();
+    btn.textContent = "Unmute Audio";
+    btn.style.color = "var(--amber)";
+    btn.style.borderColor = "rgba(255,179,0,0.4)";
+    addLog("Audio muted by user", "warn");
+  } else {
+    btn.textContent = "Mute Audio";
+    btn.style.color = "";
+    btn.style.borderColor = "";
+    addLog("Audio unmuted", "ok");
+  }
+}
+
+function showNoCamera() {
+  document.getElementById("vid-placeholder").style.display = "flex";
+  document.getElementById("video-img").style.display = "none";
+}
+
+// ── Boot ─────────────────────────────────────────────────
+addLog("DrowseGuard initializing…", "ok");
+document.getElementById("video-img").src = `${API_BASE}/video_feed`;
+setInterval(pollStatus, POLL_MS);
+pollStatus();
+</script>
+</body>
+</html>
